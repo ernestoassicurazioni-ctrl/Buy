@@ -39,17 +39,19 @@ def build_trip_grouped_table(movements, section_title, elements, section_style, 
         else:
             no_trip.append(m)
     
-    # Build grouped rows: N.Viaggio | Data | Cliente | Bancale | Carico | Scarico | Saldo
-    header = ["N. Viaggio", "Data", "Cliente", "Bancale", "Carico", "Scarico", "Saldo"]
+    # N.Viaggio | Data | Cliente | Luogo | Bancale | Carico | Scarico | Saldo
+    header = ["N. Viaggio", "Data", "Cliente", "Luogo", "Bancale", "Carico", "Scarico", "Saldo"]
     table_data = [header]
-    row_trip_starts = []  # track where each trip group starts for styling
+    row_trip_starts = []
     
-    # Process trips with trip_number
     sorted_trips = sorted(trip_groups.items(), key=lambda x: x[1][0].get("movement_date", x[1][0]["created_at"]), reverse=True)
     for trip_num, trip_movs in sorted_trips:
-        # Aggregate by pallet_type
         pallet_agg = {}
         first_m = trip_movs[0]
+        # Collect unique locations
+        locations = list(dict.fromkeys(m.get("location", "").strip() for m in trip_movs if m.get("location", "").strip()))
+        location_str = ", ".join(locations)[:20] if locations else "-"
+        
         for m in trip_movs:
             pt = m["pallet_type"]
             if pt not in pallet_agg:
@@ -61,7 +63,7 @@ def build_trip_grouped_table(movements, section_title, elements, section_style, 
         except (ValueError, TypeError):
             date_str = "-"
         
-        client = first_m["client_name"][:18]
+        client = first_m["client_name"][:16]
         trip_start = len(table_data)
         row_trip_starts.append((trip_start, trip_start + len(pallet_agg) - 1))
         
@@ -75,6 +77,7 @@ def build_trip_grouped_table(movements, section_title, elements, section_style, 
                 trip_num if first_row else "",
                 date_str if first_row else "",
                 client if first_row else "",
+                location_str if first_row else "",
                 pt,
                 str(c) if c > 0 else "-",
                 str(s) if s > 0 else "-",
@@ -83,12 +86,13 @@ def build_trip_grouped_table(movements, section_title, elements, section_style, 
             table_data.append(row)
             first_row = False
     
-    # Process movements without trip_number (individual rows)
+    # Movements without trip_number
     for m in no_trip:
         try:
             date_str = datetime.fromisoformat(m.get("movement_date", m["created_at"])).strftime("%d/%m/%Y")
         except (ValueError, TypeError):
             date_str = "-"
+        loc = m.get("location", "").strip()[:20] or "-"
         c = m["quantity"] if m["movement_type"] == "carico" else 0
         s = m["quantity"] if m["movement_type"] == "scarico" else 0
         saldo = c - s
@@ -96,7 +100,8 @@ def build_trip_grouped_table(movements, section_title, elements, section_style, 
         table_data.append([
             "-",
             date_str,
-            m["client_name"][:18],
+            m["client_name"][:16],
+            loc,
             m["pallet_type"],
             str(c) if c > 0 else "-",
             str(s) if s > 0 else "-",
@@ -104,8 +109,8 @@ def build_trip_grouped_table(movements, section_title, elements, section_style, 
         ])
     
     fs_h = 7 if compact else 8
-    fs_b = 6.5 if compact else 7.5
-    table = Table(table_data, colWidths=[28*mm, 22*mm, 35*mm, 22*mm, 18*mm, 18*mm, 18*mm])
+    fs_b = 6.5 if compact else 7
+    table = Table(table_data, colWidths=[24*mm, 20*mm, 30*mm, 24*mm, 20*mm, 16*mm, 16*mm, 16*mm])
     style_commands = [
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -114,19 +119,18 @@ def build_trip_grouped_table(movements, section_title, elements, section_style, 
         ('FONTSIZE', (0, 1), (-1, -1), fs_b),
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
         ('ALIGN', (0, 0), (0, -1), 'LEFT'),
-        ('ALIGN', (2, 0), (2, -1), 'LEFT'),
+        ('ALIGN', (2, 0), (3, -1), 'LEFT'),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
         ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#F8FAFC'), colors.white]),
         ('TOPPADDING', (0, 0), (-1, -1), 4),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
     ]
-    # Merge cells for multi-row trips (trip_number, date, client)
+    # Merge cells for multi-row trips (trip_number, date, client, location)
     for start, end in row_trip_starts:
         if end > start:
-            for col in [0, 1, 2]:
+            for col in [0, 1, 2, 3]:
                 style_commands.append(('SPAN', (col, start), (col, end)))
                 style_commands.append(('VALIGN', (col, start), (col, end), 'MIDDLE'))
-        # Highlight trip group with left border
         style_commands.append(('LINEAFTER', (0, start), (0, end), 2, colors.HexColor('#3B82F6')))
     
     table.setStyle(TableStyle(style_commands))
