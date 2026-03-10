@@ -20,6 +20,118 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
+def build_trip_grouped_table(movements, section_title, elements, section_style, normal_style, compact=False):
+    """Build a PDF table grouping carico/scarico by trip_number on same rows."""
+    if not movements:
+        return
+    
+    elements.append(Paragraph(section_title, section_style))
+    
+    # Group by trip_number
+    trip_groups = {}
+    no_trip = []
+    for m in movements:
+        tn = m.get("trip_number", "").strip()
+        if tn:
+            if tn not in trip_groups:
+                trip_groups[tn] = []
+            trip_groups[tn].append(m)
+        else:
+            no_trip.append(m)
+    
+    # Build grouped rows: N.Viaggio | Data | Cliente | Bancale | Carico | Scarico | Saldo
+    header = ["N. Viaggio", "Data", "Cliente", "Bancale", "Carico", "Scarico", "Saldo"]
+    table_data = [header]
+    row_trip_starts = []  # track where each trip group starts for styling
+    
+    # Process trips with trip_number
+    sorted_trips = sorted(trip_groups.items(), key=lambda x: x[1][0].get("movement_date", x[1][0]["created_at"]), reverse=True)
+    for trip_num, trip_movs in sorted_trips:
+        # Aggregate by pallet_type
+        pallet_agg = {}
+        first_m = trip_movs[0]
+        for m in trip_movs:
+            pt = m["pallet_type"]
+            if pt not in pallet_agg:
+                pallet_agg[pt] = {"carico": 0, "scarico": 0}
+            pallet_agg[pt][m["movement_type"]] += m["quantity"]
+        
+        try:
+            date_str = datetime.fromisoformat(first_m.get("movement_date", first_m["created_at"])).strftime("%d/%m/%Y")
+        except (ValueError, TypeError):
+            date_str = "-"
+        
+        client = first_m["client_name"][:18]
+        trip_start = len(table_data)
+        row_trip_starts.append((trip_start, trip_start + len(pallet_agg) - 1))
+        
+        first_row = True
+        for pt, vals in pallet_agg.items():
+            c = vals["carico"]
+            s = vals["scarico"]
+            saldo = c - s
+            saldo_str = f"+{saldo}" if saldo > 0 else str(saldo)
+            row = [
+                trip_num if first_row else "",
+                date_str if first_row else "",
+                client if first_row else "",
+                pt,
+                str(c) if c > 0 else "-",
+                str(s) if s > 0 else "-",
+                saldo_str,
+            ]
+            table_data.append(row)
+            first_row = False
+    
+    # Process movements without trip_number (individual rows)
+    for m in no_trip:
+        try:
+            date_str = datetime.fromisoformat(m.get("movement_date", m["created_at"])).strftime("%d/%m/%Y")
+        except (ValueError, TypeError):
+            date_str = "-"
+        c = m["quantity"] if m["movement_type"] == "carico" else 0
+        s = m["quantity"] if m["movement_type"] == "scarico" else 0
+        saldo = c - s
+        saldo_str = f"+{saldo}" if saldo > 0 else str(saldo)
+        table_data.append([
+            "-",
+            date_str,
+            m["client_name"][:18],
+            m["pallet_type"],
+            str(c) if c > 0 else "-",
+            str(s) if s > 0 else "-",
+            saldo_str,
+        ])
+    
+    fs_h = 7 if compact else 8
+    fs_b = 6.5 if compact else 7.5
+    table = Table(table_data, colWidths=[28*mm, 22*mm, 35*mm, 22*mm, 18*mm, 18*mm, 18*mm])
+    style_commands = [
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, 0), fs_h),
+        ('FONTSIZE', (0, 1), (-1, -1), fs_b),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('ALIGN', (0, 0), (0, -1), 'LEFT'),
+        ('ALIGN', (2, 0), (2, -1), 'LEFT'),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#F8FAFC'), colors.white]),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]
+    # Merge cells for multi-row trips (trip_number, date, client)
+    for start, end in row_trip_starts:
+        if end > start:
+            for col in [0, 1, 2]:
+                style_commands.append(('SPAN', (col, start), (col, end)))
+                style_commands.append(('VALIGN', (col, start), (col, end), 'MIDDLE'))
+        # Highlight trip group with left border
+        style_commands.append(('LINEAFTER', (0, start), (0, end), 2, colors.HexColor('#3B82F6')))
+    
+    table.setStyle(TableStyle(style_commands))
+    elements.append(table)
+
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
@@ -548,34 +660,10 @@ async def export_movements_pdf(token: Optional[str] = None, month: Optional[int]
     elements.append(summary_table)
     elements.append(Spacer(1, 6*mm))
 
-    # All movements
-    if movements:
-        elements.append(Paragraph(f"Elenco Completo Movimenti ({len(movements)})", section_style))
-        mov_data = [["Data", "Tipo", "Bancale", "Qtà", "Cliente", "Luogo", "N. Viaggio"]]
-        for m in movements:
-            md = m.get("movement_date", m["created_at"])
-            try:
-                dt = datetime.fromisoformat(md).strftime("%d/%m/%Y")
-            except (ValueError, TypeError):
-                dt = "-"
-            tipo = "Carico" if m["movement_type"] == "carico" else "Scarico"
-            mov_data.append([dt, tipo, m["pallet_type"], str(m["quantity"]), m["client_name"][:18], m.get("location", "")[:12], m.get("trip_number", "")[:12]])
-
-        mov_table = Table(mov_data, colWidths=[24*mm, 18*mm, 22*mm, 13*mm, 38*mm, 28*mm, 37*mm])
-        mov_table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, 0), 8),
-            ('FONTSIZE', (0, 1), (-1, -1), 7),
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#F8FAFC'), colors.white]),
-            ('TOPPADDING', (0, 0), (-1, -1), 4),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
-        ]))
-        elements.append(mov_table)
-    else:
+    # All movements - grouped by trip
+    build_trip_grouped_table(movements, f"Elenco Completo Movimenti ({len(movements)})", elements, section_style, normal_style, compact=True)
+    
+    if not movements:
         elements.append(Paragraph("Nessun movimento registrato per questo mese.", normal_style))
 
     elements.append(Spacer(1, 10*mm))
@@ -731,29 +819,9 @@ async def get_report_pdf(token: Optional[str] = None, period: Optional[str] = "m
         elements.append(client_table)
         elements.append(Spacer(1, 6*mm))
 
-    # Movements list
+    # Movements list - grouped by trip
     if movements:
-        elements.append(Paragraph("Elenco Movimenti", section_style))
-        mov_data = [["Data", "Tipo", "Bancale", "Qtà", "Cliente", "Luogo", "N. Viaggio"]]
-        for m in movements:
-            dt = datetime.fromisoformat(m["created_at"]).strftime("%d/%m/%Y %H:%M")
-            tipo = "Carico" if m["movement_type"] == "carico" else "Scarico"
-            mov_data.append([dt, tipo, m["pallet_type"], str(m["quantity"]), m["client_name"][:18], m.get("location", "")[:12], m.get("trip_number", "")[:12]])
-
-        mov_table = Table(mov_data, colWidths=[28*mm, 18*mm, 22*mm, 13*mm, 38*mm, 28*mm, 33*mm])
-        mov_table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, 0), 8),
-            ('FONTSIZE', (0, 1), (-1, -1), 8),
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#F8FAFC'), colors.white]),
-            ('TOPPADDING', (0, 0), (-1, -1), 4),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
-        ]))
-        elements.append(mov_table)
+        build_trip_grouped_table(movements, "Elenco Movimenti", elements, section_style, normal_style, compact=False)
 
     # Footer
     elements.append(Spacer(1, 10*mm))
