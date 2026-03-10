@@ -1,11 +1,11 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Alert, Linking, Platform,
+  ActivityIndicator, RefreshControl, Alert, Linking, Platform, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Plus, ArrowDownCircle, ArrowUpCircle, Trash2, Package, Download, FileText } from 'lucide-react-native';
+import { Plus, ArrowDownCircle, ArrowUpCircle, Trash2, Package, Download, FileText, Search, X } from 'lucide-react-native';
 import { Colors } from '../../src/colors';
 import { movementsApi } from '../../src/api';
 
@@ -16,11 +16,14 @@ export default function MovementsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchActive, setSearchActive] = useState(false);
 
   const loadMovements = async () => {
     try {
       const params: any = {};
       if (filter) params.movement_type = filter;
+      if (searchQuery.trim()) params.search = searchQuery.trim();
       const data = await movementsApi.getAll(params);
       setMovements(data);
     } catch (err) {
@@ -34,7 +37,7 @@ export default function MovementsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadMovements();
-    }, [filter])
+    }, [filter, searchQuery])
   );
 
   const handleDelete = (id: string) => {
@@ -88,6 +91,11 @@ export default function MovementsScreen() {
         <View style={styles.cardInfo}>
           <Text style={styles.cardClient}>{item.client_name}</Text>
           <View style={styles.cardMeta}>
+            {item.trip_number ? (
+              <View style={styles.tripTag}>
+                <Text style={styles.tripTagText}>VG {item.trip_number}</Text>
+              </View>
+            ) : null}
             <View style={styles.palletTag}>
               <Package size={12} color={Colors.actionPrimary} />
               <Text style={styles.palletTagText}>{item.pallet_type}</Text>
@@ -156,6 +164,25 @@ export default function MovementsScreen() {
         ))}
       </View>
 
+      {/* Search Bar */}
+      <View style={styles.searchContainer}>
+        <Search size={18} color={Colors.textMuted} />
+        <TextInput
+          testID="search-trip-input"
+          style={styles.searchInput}
+          placeholder="Cerca per N. Viaggio o cliente..."
+          placeholderTextColor={Colors.textMuted}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          returnKeyType="search"
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity testID="clear-search-btn" onPress={() => setSearchQuery('')}>
+            <X size={18} color={Colors.textMuted} />
+          </TouchableOpacity>
+        )}
+      </View>
+
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={Colors.actionPrimary} />
@@ -201,6 +228,12 @@ const styles = StyleSheet.create({
   filterActive: { backgroundColor: Colors.actionPrimary, borderColor: Colors.actionPrimary },
   filterText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
   filterTextActive: { color: Colors.textInverse },
+  searchContainer: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.bgSecondary,
+    borderRadius: 10, paddingHorizontal: 14, marginHorizontal: 16, marginBottom: 8,
+    borderWidth: 1, borderColor: Colors.borderDefault, height: 48,
+  },
+  searchInput: { flex: 1, marginLeft: 10, fontSize: 15, color: Colors.textPrimary },
   listContent: { padding: 16, paddingBottom: 100 },
   card: {
     backgroundColor: Colors.bgSecondary, borderRadius: 12, padding: 14, marginBottom: 10,
@@ -213,6 +246,8 @@ const styles = StyleSheet.create({
   cardMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   palletTag: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(245,158,11,0.1)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
   palletTagText: { fontSize: 11, fontWeight: '700', color: Colors.actionPrimary },
+  tripTag: { backgroundColor: 'rgba(59,130,246,0.1)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
+  tripTagText: { fontSize: 11, fontWeight: '700', color: Colors.info },
   cardDate: { fontSize: 12, color: Colors.textMuted },
   cardNotes: { fontSize: 13, color: Colors.textSecondary, marginTop: 4, fontStyle: 'italic' },
   cardLocation: { fontSize: 12, color: Colors.textMuted, marginTop: 2 },

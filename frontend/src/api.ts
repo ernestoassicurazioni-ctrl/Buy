@@ -44,7 +44,7 @@ export const clientsApi = {
 
 // Movements
 export const movementsApi = {
-  getAll: (params?: { client_id?: string; movement_type?: string; pallet_type?: string }) => {
+  getAll: (params?: { client_id?: string; movement_type?: string; pallet_type?: string; search?: string }) => {
     const query = params ? '?' + new URLSearchParams(
       Object.fromEntries(Object.entries(params).filter(([, v]) => v))
     ).toString() : '';

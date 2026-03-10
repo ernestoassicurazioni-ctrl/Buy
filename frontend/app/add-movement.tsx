@@ -36,6 +36,7 @@ export default function AddMovementScreen() {
   const [location, setLocation] = useState('');
   const [movementDate, setMovementDate] = useState(formatTodayDDMMYYYY());
   const [dateLabel, setDateLabel] = useState<'oggi' | 'ieri' | 'custom'>('oggi');
+  const [tripNumber, setTripNumber] = useState('');
   const [clients, setClients] = useState<any[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loadingClients, setLoadingClients] = useState(true);
@@ -132,6 +133,7 @@ export default function AddMovementScreen() {
         items: validItems.map((r) => ({ pallet_type: r.pallet_type, quantity: parseInt(r.quantity) })),
         client_id: clientId || 'manual',
         client_name: clientName.trim(),
+        trip_number: tripNumber.trim(),
         notes: notes.trim(),
         location: location.trim(),
         movement_date: movementDate,
@@ -156,6 +158,18 @@ export default function AddMovementScreen() {
             <Text style={styles.title}>Nuovo Movimento</Text>
             <View style={{ width: 44 }} />
           </View>
+
+          {/* Trip Number - Primary Reference */}
+          <Text style={styles.label}>N. VIAGGIO (RIFERIMENTO)</Text>
+          <TextInput
+            testID="trip-number-input"
+            style={styles.tripInput}
+            placeholder="Es: VG-2026-042"
+            placeholderTextColor={Colors.textMuted}
+            value={tripNumber}
+            onChangeText={setTripNumber}
+            autoCapitalize="characters"
+          />
 
           {/* Date Selector */}
           <Text style={styles.label}>DATA MOVIMENTO</Text>
@@ -419,6 +433,11 @@ const styles = StyleSheet.create({
   backBtn: { padding: 10, borderRadius: 10, backgroundColor: Colors.bgSecondary, borderWidth: 1, borderColor: Colors.borderDefault },
   title: { fontSize: 22, fontWeight: '700', color: Colors.textPrimary },
   label: { fontSize: 12, fontWeight: '600', color: Colors.textMuted, letterSpacing: 1, marginBottom: 8, marginTop: 4 },
+  tripInput: {
+    backgroundColor: Colors.bgSecondary, borderWidth: 2, borderColor: Colors.info,
+    borderRadius: 10, height: 56, paddingHorizontal: 16, marginBottom: 16,
+    color: Colors.textPrimary, fontSize: 18, fontWeight: '700', letterSpacing: 1,
+  },
   typeRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
   typeBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,

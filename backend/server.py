@@ -90,6 +90,7 @@ class MovementCreate(BaseModel):
     quantity: int
     client_id: str
     client_name: str
+    trip_number: Optional[str] = ""
     notes: Optional[str] = ""
     location: Optional[str] = ""
     movement_date: Optional[str] = ""  # User-specified date DD/MM/YYYY
@@ -99,6 +100,7 @@ class BatchMovementCreate(BaseModel):
     items: List[PalletItem]
     client_id: str
     client_name: str
+    trip_number: Optional[str] = ""
     notes: Optional[str] = ""
     location: Optional[str] = ""
     movement_date: Optional[str] = ""  # User-specified date DD/MM/YYYY
@@ -110,6 +112,7 @@ class MovementResponse(BaseModel):
     quantity: int
     client_id: str
     client_name: str
+    trip_number: str
     notes: str
     location: str
     user_id: str
@@ -266,7 +269,7 @@ def resolve_movement_date(movement_date_str: Optional[str]) -> str:
     return datetime.now(timezone.utc).isoformat()
 
 @api_router.get("/movements", response_model=List[MovementResponse])
-async def get_movements(user: dict = Depends(get_current_user), client_id: Optional[str] = None, movement_type: Optional[str] = None, pallet_type: Optional[str] = None):
+async def get_movements(user: dict = Depends(get_current_user), client_id: Optional[str] = None, movement_type: Optional[str] = None, pallet_type: Optional[str] = None, trip_number: Optional[str] = None, search: Optional[str] = None):
     query = {"user_id": user["id"]}
     if client_id:
         query["client_id"] = client_id
@@ -274,12 +277,22 @@ async def get_movements(user: dict = Depends(get_current_user), client_id: Optio
         query["movement_type"] = movement_type
     if pallet_type:
         query["pallet_type"] = pallet_type
+    if trip_number:
+        query["trip_number"] = trip_number
     
     movements = await db.movements.find(query, {"_id": 0}).sort("movement_date", -1).to_list(1000)
-    # Backward compat: add movement_date if missing
+    # Backward compat: add missing fields
     for m in movements:
         if "movement_date" not in m:
             m["movement_date"] = m["created_at"]
+        if "trip_number" not in m:
+            m["trip_number"] = ""
+    
+    # Search by trip_number (partial match)
+    if search and search.strip():
+        s = search.strip().lower()
+        movements = [m for m in movements if s in m.get("trip_number", "").lower() or s in m.get("client_name", "").lower()]
+    
     return [MovementResponse(**m) for m in movements]
 
 @api_router.post("/movements", response_model=MovementResponse)
@@ -295,6 +308,7 @@ async def create_movement(data: MovementCreate, user: dict = Depends(get_current
         "quantity": data.quantity,
         "client_id": data.client_id,
         "client_name": data.client_name,
+        "trip_number": data.trip_number or "",
         "notes": data.notes or "",
         "location": data.location or "",
         "user_id": user["id"],
@@ -318,6 +332,7 @@ async def create_batch_movements(data: BatchMovementCreate, user: dict = Depends
             "quantity": item.quantity,
             "client_id": data.client_id,
             "client_name": data.client_name,
+            "trip_number": data.trip_number or "",
             "notes": data.notes or "",
             "location": data.location or "",
             "user_id": user["id"],
@@ -360,6 +375,8 @@ async def get_dashboard_stats(user: dict = Depends(get_current_user)):
     for m in all_movements:
         if "movement_date" not in m:
             m["movement_date"] = m["created_at"]
+        if "trip_number" not in m:
+            m["trip_number"] = ""
     
     total_loaded = sum(m["quantity"] for m in all_movements if m["movement_type"] == "carico")
     total_unloaded = sum(m["quantity"] for m in all_movements if m["movement_type"] == "scarico")
@@ -409,6 +426,8 @@ async def get_reports(user: dict = Depends(get_current_user), period: Optional[s
     for m in movements:
         if "movement_date" not in m:
             m["movement_date"] = m["created_at"]
+        if "trip_number" not in m:
+            m["trip_number"] = ""
     
     total_loaded = sum(m["quantity"] for m in movements if m["movement_type"] == "carico")
     total_unloaded = sum(m["quantity"] for m in movements if m["movement_type"] == "scarico")
@@ -532,7 +551,7 @@ async def export_movements_pdf(token: Optional[str] = None, month: Optional[int]
     # All movements
     if movements:
         elements.append(Paragraph(f"Elenco Completo Movimenti ({len(movements)})", section_style))
-        mov_data = [["Data", "Tipo", "Bancale", "Qtà", "Cliente", "Luogo", "Note"]]
+        mov_data = [["Data", "Tipo", "Bancale", "Qtà", "Cliente", "Luogo", "N. Viaggio"]]
         for m in movements:
             md = m.get("movement_date", m["created_at"])
             try:
@@ -540,7 +559,7 @@ async def export_movements_pdf(token: Optional[str] = None, month: Optional[int]
             except (ValueError, TypeError):
                 dt = "-"
             tipo = "Carico" if m["movement_type"] == "carico" else "Scarico"
-            mov_data.append([dt, tipo, m["pallet_type"], str(m["quantity"]), m["client_name"][:18], m.get("location", "")[:12], m.get("notes", "")[:12]])
+            mov_data.append([dt, tipo, m["pallet_type"], str(m["quantity"]), m["client_name"][:18], m.get("location", "")[:12], m.get("trip_number", "")[:12]])
 
         mov_table = Table(mov_data, colWidths=[24*mm, 18*mm, 22*mm, 13*mm, 38*mm, 28*mm, 37*mm])
         mov_table.setStyle(TableStyle([
@@ -715,13 +734,13 @@ async def get_report_pdf(token: Optional[str] = None, period: Optional[str] = "m
     # Movements list
     if movements:
         elements.append(Paragraph("Elenco Movimenti", section_style))
-        mov_data = [["Data", "Tipo", "Bancale", "Qtà", "Cliente", "Luogo"]]
+        mov_data = [["Data", "Tipo", "Bancale", "Qtà", "Cliente", "Luogo", "N. Viaggio"]]
         for m in movements:
             dt = datetime.fromisoformat(m["created_at"]).strftime("%d/%m/%Y %H:%M")
             tipo = "Carico" if m["movement_type"] == "carico" else "Scarico"
-            mov_data.append([dt, tipo, m["pallet_type"], str(m["quantity"]), m["client_name"][:20], m.get("location", "")[:15]])
+            mov_data.append([dt, tipo, m["pallet_type"], str(m["quantity"]), m["client_name"][:18], m.get("location", "")[:12], m.get("trip_number", "")[:12]])
 
-        mov_table = Table(mov_data, colWidths=[30*mm, 22*mm, 25*mm, 15*mm, 45*mm, 43*mm])
+        mov_table = Table(mov_data, colWidths=[28*mm, 18*mm, 22*mm, 13*mm, 38*mm, 28*mm, 33*mm])
         mov_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
