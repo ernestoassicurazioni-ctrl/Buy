@@ -32,3 +32,31 @@ def auth_headers(test_user_token):
     if not test_user_token:
         pytest.skip("Test user authentication failed")
     return {"authorization": f"Bearer {test_user_token}"}
+
+@pytest.fixture
+def auth_token(test_user_token):
+    """Return raw auth token (for PDF download URL query params)"""
+    if not test_user_token:
+        pytest.skip("Test user authentication failed")
+    return test_user_token
+
+@pytest.fixture
+def test_client_id(api_client, auth_headers):
+    """Create a test client and return its ID for tests"""
+    import uuid
+    client_data = {
+        "name": "TEST_Balance Client",
+        "vat": "IT12345678901",
+        "address": "Test Address",
+        "contact": "Test Contact",
+        "phone": "+39 123456789",
+        "email": "test@balance.com"
+    }
+    response = api_client.post(
+        f"{BASE_URL}/api/clients",
+        json=client_data,
+        headers=auth_headers
+    )
+    if response.status_code in [200, 201]:
+        return response.json()['id']
+    return str(uuid.uuid4())

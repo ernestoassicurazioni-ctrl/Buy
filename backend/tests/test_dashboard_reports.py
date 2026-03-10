@@ -106,3 +106,41 @@ class TestReports:
             assert 'balance' in by_type[ptype]
         
         print(f"✓ Report by_type structure verified for all pallet types")
+
+    def test_pdf_report_download(self, api_client, auth_token):
+        """NEW FEATURE: Test PDF report generation and download"""
+        # Test with different periods
+        for period in ['monthly', 'weekly', 'yearly']:
+            response = api_client.get(
+                f"{BASE_URL}/api/reports/pdf?token={auth_token}&period={period}",
+                stream=True
+            )
+            assert response.status_code == 200
+            assert response.headers['content-type'] == 'application/pdf'
+            assert 'attachment' in response.headers.get('content-disposition', '')
+            assert f'isoc_pallet_report_{period}' in response.headers.get('content-disposition', '')
+            
+            # Verify PDF content is not empty
+            content = response.content
+            assert len(content) > 1000, "PDF content too small, might be invalid"
+            assert content.startswith(b'%PDF'), "Response is not a valid PDF"
+            
+            print(f"✓ PDF report download passed for period: {period}, size: {len(content)} bytes")
+
+    def test_pdf_report_without_token(self, api_client):
+        """NEW FEATURE: Test PDF endpoint rejects requests without token"""
+        response = api_client.get(f"{BASE_URL}/api/reports/pdf?period=monthly")
+        assert response.status_code == 401
+        error = response.json()
+        assert 'Token mancante' in error['detail']
+        print("✓ PDF endpoint correctly rejects missing token")
+
+    def test_pdf_report_with_invalid_token(self, api_client):
+        """NEW FEATURE: Test PDF endpoint rejects invalid token"""
+        response = api_client.get(
+            f"{BASE_URL}/api/reports/pdf?token=invalid_token_12345&period=monthly"
+        )
+        assert response.status_code == 401
+        error = response.json()
+        assert 'Token non valido' in error['detail']
+        print("✓ PDF endpoint correctly rejects invalid token")

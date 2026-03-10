@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ArrowDownCircle, ArrowUpCircle, Package, Check, Plus, Minus, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, ArrowDownCircle, ArrowUpCircle, Package, Check, Plus, Minus, Trash2, Info } from 'lucide-react-native';
 import { Colors } from '../src/colors';
 import { movementsApi, clientsApi } from '../src/api';
 
@@ -25,10 +25,24 @@ export default function AddMovementScreen() {
   const [clients, setClients] = useState<any[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loadingClients, setLoadingClients] = useState(true);
+  const [clientBalance, setClientBalance] = useState<Record<string, number> | null>(null);
+  const [loadingBalance, setLoadingBalance] = useState(false);
 
   useEffect(() => {
     loadClients();
   }, []);
+
+  // Load balance when client changes and movement is scarico
+  useEffect(() => {
+    if (movementType === 'scarico' && clientId) {
+      loadBalance(clientId);
+    } else if (movementType === 'scarico' && !clientId) {
+      // Load global balance
+      loadBalance();
+    } else {
+      setClientBalance(null);
+    }
+  }, [clientId, movementType]);
 
   const loadClients = async () => {
     try {
@@ -38,6 +52,18 @@ export default function AddMovementScreen() {
       console.error(err);
     } finally {
       setLoadingClients(false);
+    }
+  };
+
+  const loadBalance = async (cId?: string) => {
+    setLoadingBalance(true);
+    try {
+      const data = await movementsApi.getBalance(cId);
+      setClientBalance(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingBalance(false);
     }
   };
 
@@ -137,6 +163,32 @@ export default function AddMovementScreen() {
             </TouchableOpacity>
           </View>
 
+          {/* Balance banner for scarico */}
+          {movementType === 'scarico' && clientBalance && (
+            <View testID="balance-banner" style={styles.balanceBanner}>
+              <View style={styles.balanceBannerHeader}>
+                <Info size={16} color={Colors.info} />
+                <Text style={styles.balanceBannerTitle}>
+                  Saldo disponibile{clientId ? '' : ' (totale)'}
+                </Text>
+              </View>
+              <View style={styles.balanceChips}>
+                {PALLET_TYPES.map((pt) => {
+                  const bal = clientBalance[pt] || 0;
+                  return (
+                    <View key={pt} testID={`balance-${pt}`} style={[styles.balanceChip, bal <= 0 && styles.balanceChipZero]}>
+                      <Text style={styles.balanceChipType}>{pt}</Text>
+                      <Text style={[styles.balanceChipVal, bal <= 0 && { color: Colors.danger }]}>{bal}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+          {movementType === 'scarico' && loadingBalance && (
+            <ActivityIndicator color={Colors.info} style={{ marginBottom: 12 }} />
+          )}
+
           {/* Pallet Rows */}
           <View style={styles.palletHeader}>
             <Text style={styles.label}>BANCALI</Text>
@@ -151,6 +203,7 @@ export default function AddMovementScreen() {
           {palletRows.map((row, index) => {
             const usedTypes = palletRows.map((r, i) => (i !== index ? r.pallet_type : null)).filter(Boolean);
             const availableTypes = PALLET_TYPES.filter((t) => t === row.pallet_type || !usedTypes.includes(t));
+            const availableForType = movementType === 'scarico' && clientBalance ? (clientBalance[row.pallet_type] || 0) : null;
 
             return (
               <View key={index} testID={`pallet-row-${index}`} style={styles.palletRowCard}>
@@ -168,6 +221,15 @@ export default function AddMovementScreen() {
                     </TouchableOpacity>
                   ))}
                 </View>
+
+                {/* Available indicator for scarico */}
+                {availableForType !== null && (
+                  <View style={styles.availableRow}>
+                    <Text style={styles.availableText}>
+                      Disponibili: <Text style={[styles.availableNum, availableForType <= 0 && { color: Colors.danger }]}>{availableForType}</Text>
+                    </Text>
+                  </View>
+                )}
 
                 {/* Quantity with +/- */}
                 <View style={styles.quantityRow}>
@@ -289,7 +351,7 @@ const styles = StyleSheet.create({
   backBtn: { padding: 10, borderRadius: 10, backgroundColor: Colors.bgSecondary, borderWidth: 1, borderColor: Colors.borderDefault },
   title: { fontSize: 22, fontWeight: '700', color: Colors.textPrimary },
   label: { fontSize: 12, fontWeight: '600', color: Colors.textMuted, letterSpacing: 1, marginBottom: 8, marginTop: 4 },
-  typeRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
+  typeRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
   typeBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     paddingVertical: 16, borderRadius: 12, backgroundColor: Colors.bgSecondary,
@@ -299,6 +361,22 @@ const styles = StyleSheet.create({
   typeBtnActiveRed: { borderColor: Colors.danger, backgroundColor: 'rgba(239,68,68,0.1)' },
   typeBtnText: { fontSize: 16, fontWeight: '700', color: Colors.textMuted },
 
+  // Balance banner
+  balanceBanner: {
+    backgroundColor: 'rgba(59,130,246,0.08)', borderRadius: 12, padding: 14,
+    marginBottom: 16, borderWidth: 1, borderColor: 'rgba(59,130,246,0.25)',
+  },
+  balanceBannerHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  balanceBannerTitle: { fontSize: 13, fontWeight: '600', color: Colors.info },
+  balanceChips: { flexDirection: 'row', gap: 8 },
+  balanceChip: {
+    flex: 1, backgroundColor: Colors.bgSecondary, borderRadius: 8, padding: 10,
+    alignItems: 'center', borderWidth: 1, borderColor: Colors.borderDefault,
+  },
+  balanceChipZero: { borderColor: 'rgba(239,68,68,0.3)' },
+  balanceChipType: { fontSize: 10, fontWeight: '700', color: Colors.textMuted, letterSpacing: 0.5, marginBottom: 4 },
+  balanceChipVal: { fontSize: 20, fontWeight: '900', color: Colors.textPrimary },
+
   // Pallet rows
   palletHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   addRowBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, backgroundColor: 'rgba(245,158,11,0.1)' },
@@ -307,7 +385,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bgSecondary, borderRadius: 12, padding: 14, marginBottom: 10,
     borderWidth: 1, borderColor: Colors.borderDefault,
   },
-  palletTypeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  palletTypeRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   palletTypeChip: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8,
@@ -316,6 +394,12 @@ const styles = StyleSheet.create({
   palletTypeChipActive: { backgroundColor: Colors.actionPrimary, borderColor: Colors.actionPrimary },
   palletTypeText: { fontSize: 13, fontWeight: '700', color: Colors.actionPrimary },
   palletTypeTextActive: { color: Colors.textInverse },
+
+  // Available info
+  availableRow: { marginBottom: 10, paddingLeft: 4 },
+  availableText: { fontSize: 12, color: Colors.textSecondary },
+  availableNum: { fontWeight: '700', color: Colors.info, fontSize: 13 },
+
   quantityRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   qtyLabel: { fontSize: 14, color: Colors.textSecondary, fontWeight: '500' },
   qtyControls: { flexDirection: 'row', alignItems: 'center', flex: 1 },

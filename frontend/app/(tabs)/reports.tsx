@@ -1,11 +1,11 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, RefreshControl,
+  ActivityIndicator, RefreshControl, Linking, Alert, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-import { BarChart3, ArrowDownCircle, ArrowUpCircle, TrendingUp, Package } from 'lucide-react-native';
+import { BarChart3, ArrowDownCircle, ArrowUpCircle, TrendingUp, Package, Download, FileText } from 'lucide-react-native';
 import { Colors } from '../../src/colors';
 import { reportsApi } from '../../src/api';
 
@@ -14,6 +14,7 @@ export default function ReportsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [period, setPeriod] = useState('monthly');
+  const [downloading, setDownloading] = useState(false);
 
   const loadReports = async () => {
     try {
@@ -33,9 +34,27 @@ export default function ReportsScreen() {
     }, [period])
   );
 
+  const handleDownloadPdf = async () => {
+    setDownloading(true);
+    try {
+      const url = await reportsApi.getPdfUrl(period);
+      if (Platform.OS === 'web') {
+        window.open(url, '_blank');
+      } else {
+        await Linking.openURL(url);
+      }
+    } catch (err) {
+      Alert.alert('Errore', 'Impossibile scaricare il PDF');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const maxByClient = report?.by_client?.length
     ? Math.max(...report.by_client.map((c: any) => Math.max(c.loaded, c.unloaded, 1)))
     : 1;
+
+  const periodLabel = period === 'weekly' ? 'Settimanale' : period === 'monthly' ? 'Mensile' : 'Annuale';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -43,7 +62,25 @@ export default function ReportsScreen() {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadReports(); }} tintColor={Colors.actionPrimary} />}
       >
-        <Text style={styles.title}>Statistiche</Text>
+        {/* Header */}
+        <View style={styles.headerRow}>
+          <Text style={styles.title}>Statistiche</Text>
+          <TouchableOpacity
+            testID="download-pdf-btn"
+            style={[styles.pdfBtn, downloading && { opacity: 0.6 }]}
+            onPress={handleDownloadPdf}
+            disabled={downloading}
+          >
+            {downloading ? (
+              <ActivityIndicator size="small" color={Colors.textInverse} />
+            ) : (
+              <>
+                <Download size={18} color={Colors.textInverse} />
+                <Text style={styles.pdfBtnText}>PDF</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
 
         {/* Period Selector */}
         <View style={styles.periodRow}>
@@ -67,6 +104,16 @@ export default function ReportsScreen() {
           </View>
         ) : report ? (
           <>
+            {/* PDF Info Banner */}
+            <TouchableOpacity testID="pdf-banner" style={styles.pdfBanner} onPress={handleDownloadPdf}>
+              <FileText size={20} color={Colors.actionPrimary} />
+              <View style={styles.pdfBannerText}>
+                <Text style={styles.pdfBannerTitle}>Scarica Report {periodLabel}</Text>
+                <Text style={styles.pdfBannerSub}>PDF con riepilogo, dettagli per tipo e per cliente</Text>
+              </View>
+              <Download size={18} color={Colors.actionPrimary} />
+            </TouchableOpacity>
+
             {/* Summary Cards */}
             <View style={styles.summaryRow}>
               <View style={[styles.summaryCard, { borderLeftColor: Colors.success }]}>
@@ -160,12 +207,27 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.bgPrimary },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 80 },
   scrollContent: { padding: 16, paddingBottom: 100 },
-  title: { fontSize: 28, fontWeight: '700', color: Colors.textPrimary, marginBottom: 16 },
-  periodRow: { flexDirection: 'row', gap: 8, marginBottom: 20 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  title: { fontSize: 28, fontWeight: '700', color: Colors.textPrimary },
+  pdfBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: Colors.actionPrimary, paddingHorizontal: 16, paddingVertical: 10,
+    borderRadius: 10,
+  },
+  pdfBtnText: { fontSize: 14, fontWeight: '700', color: Colors.textInverse },
+  periodRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   periodBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, backgroundColor: Colors.bgSecondary, alignItems: 'center', borderWidth: 1, borderColor: Colors.borderDefault },
   periodActive: { backgroundColor: Colors.actionPrimary, borderColor: Colors.actionPrimary },
   periodText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
   periodTextActive: { color: Colors.textInverse },
+  pdfBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: 'rgba(245,158,11,0.08)', borderRadius: 12, padding: 16,
+    marginBottom: 20, borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)',
+  },
+  pdfBannerText: { flex: 1 },
+  pdfBannerTitle: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
+  pdfBannerSub: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
   summaryRow: { flexDirection: 'row', gap: 10, marginBottom: 24 },
   summaryCard: {
     flex: 1, backgroundColor: Colors.bgSecondary, borderRadius: 12, padding: 14,

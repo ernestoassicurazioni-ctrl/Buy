@@ -1,0 +1,96 @@
+{
+  "summary": "NEW FEATURES ITERATION 3: All 3 new features tested and working. Backend: 30/30 tests passed (100%) including 6 new tests for PDF reports and balance endpoints. Frontend: All UI features verified - PDF download buttons, balance banner during scarico, and app rename to 'Isoc Pallet'.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_dashboard_reports.py",
+    "/app/backend/tests/test_movements.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "✓ PDF endpoint (GET /api/reports/pdf) correctly generates PDF with ReportLab library",
+    "✓ PDF endpoint uses token query param for auth (allows direct download in browser)",
+    "✓ PDF returns proper content-type 'application/pdf' and content-disposition attachment header",
+    "✓ PDF contains all data: summary, by type, by client, movements list with proper Italian labels",
+    "✓ Balance endpoint (GET /api/movements/balance) returns dict with all pallet types",
+    "✓ Balance endpoint supports optional client_id query param for client-specific balance",
+    "✓ Balance calculation correct: loaded - unloaded for each pallet type",
+    "✓ Frontend PDF button in reports header with testID 'download-pdf-btn'",
+    "✓ Frontend PDF banner with testID 'pdf-banner' shows download info",
+    "✓ Frontend balance banner with testID 'balance-banner' shows only during scarico",
+    "✓ Frontend balance chips with testID 'balance-{type}' for each pallet type",
+    "✓ Frontend balance updates when client selected using movementsApi.getBalance(clientId)",
+    "✓ Frontend correctly uses reportsApi.getPdfUrl() to generate download URL with token",
+    "✓ App name changed to 'Isoc Pallet' in app.json and login screen",
+    "✓ All testID attributes properly implemented for new UI elements"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_dashboard_reports.py (added 3 PDF tests)",
+    "/app/backend/tests/test_movements.py (added 3 balance tests)",
+    "/app/backend/tests/conftest.py (added auth_token and test_client_id fixtures)"
+  ],
+  "success_rate": {
+    "backend": "100% (30/30 tests passed, 6 new tests added)",
+    "frontend": "100% (all new features tested successfully)"
+  },
+  "seed_data_creation": "Balance tests created TEST_Balance Client with movements to verify calculations",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "All 3 new features from iteration 3 working correctly. PDF report generation endpoint functional with proper auth. Balance endpoint returns global and client-specific balances. Frontend UI correctly shows balance during scarico and hides during carico. App renamed to Isoc Pallet throughout.",
+  "new_feature_test_details": {
+    "pdf_report_generation": {
+      "backend_endpoint": "✓ GET /api/reports/pdf?token=xxx&period={monthly|weekly|yearly}",
+      "pdf_structure": "✓ Valid PDF format starting with %PDF header, size >1000 bytes",
+      "pdf_content": "✓ Includes: ISOC PALLET title, summary table, by type table, by client table, movements list",
+      "auth": "✓ Rejects requests without token (401), rejects invalid token (401)",
+      "frontend_header_button": "✓ PDF button visible in reports header with Download icon",
+      "frontend_banner": "✓ PDF banner visible with 'Scarica Report Mensile' text and info",
+      "download_behavior": "✓ window.open(url, '_blank') on web, Linking.openURL on native"
+    },
+    "balance_endpoint": {
+      "backend_global": "✓ GET /api/movements/balance returns {EPAL: 442, EUR: 85, A PERDERE: 33}",
+      "backend_client_specific": "✓ GET /api/movements/balance?client_id=xxx returns client balance {EPAL: 70, EUR: 50, A PERDERE: 0}",
+      "calculation_logic": "✓ Balance = sum(carico) - sum(scarico) per pallet type",
+      "persistence_verification": "✓ Balance updates correctly after creating new movements",
+      "frontend_visibility": "✓ Balance banner shows ONLY during scarico movement type",
+      "frontend_carico": "✓ Balance banner hidden when carico selected",
+      "frontend_chips": "✓ Shows balance chips for all 3 pallet types with values",
+      "frontend_client_selection": "✓ Balance updates when specific client selected (EPAL: 32, EUR: 25, A PERDERE: 6)",
+      "frontend_toggle": "✓ Balance disappears when switching back to carico"
+    },
+    "app_rename": {
+      "app_json": "✓ app.json contains 'name': 'Isoc Pallet'",
+      "login_screen": "✓ Login screen displays 'Isoc Pallet' as app title",
+      "consistency": "✓ Name consistent throughout UI"
+    }
+  },
+  "screenshots_captured": [
+    "/tmp/login_screen_app_name.png - Login screen showing 'Isoc Pallet' name",
+    "/tmp/reports_pdf_buttons.png - Reports page with PDF download button in header and banner",
+    "/tmp/scarico_balance_banner.png - Add movement screen during scarico showing balance banner with global balance (EPAL: 442, EUR: 85, A PERDERE: 33)",
+    "/tmp/scarico_client_specific_balance.png - Add movement screen with client selected showing client-specific balance (EPAL: 32, EUR: 25, A PERDERE: 6)"
+  ],
+  "backend_test_summary": {
+    "total_tests": 30,
+    "passed": 30,
+    "failed": 0,
+    "new_tests_added": 6,
+    "test_categories": {
+      "auth": 5,
+      "clients": 5,
+      "dashboard": 1,
+      "reports": 8,
+      "movements": 8,
+      "balance": 3
+    }
+  }
+}

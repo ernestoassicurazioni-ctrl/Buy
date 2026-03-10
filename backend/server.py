@@ -1,4 +1,5 @@
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, Header
+from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -11,6 +12,13 @@ import uuid
 from datetime import datetime, timezone, timedelta
 import bcrypt
 import jwt
+import io
+from reportlab.lib.pagesizes import A4
+from reportlab.lib import colors
+from reportlab.lib.units import mm
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -298,6 +306,19 @@ async def create_batch_movements(data: BatchMovementCreate, user: dict = Depends
         raise HTTPException(status_code=400, detail="Nessun bancale con quantità valida")
     return created
 
+@api_router.get("/movements/balance")
+async def get_client_balance(user: dict = Depends(get_current_user), client_id: Optional[str] = None):
+    query = {"user_id": user["id"]}
+    if client_id:
+        query["client_id"] = client_id
+    movements = await db.movements.find(query, {"_id": 0}).to_list(10000)
+    balance = {}
+    for ptype in ["EPAL", "EUR", "A PERDERE"]:
+        loaded = sum(m["quantity"] for m in movements if m["pallet_type"] == ptype and m["movement_type"] == "carico")
+        unloaded = sum(m["quantity"] for m in movements if m["pallet_type"] == ptype and m["movement_type"] == "scarico")
+        balance[ptype] = loaded - unloaded
+    return balance
+
 @api_router.delete("/movements/{movement_id}")
 async def delete_movement(movement_id: str, user: dict = Depends(get_current_user)):
     result = await db.movements.delete_one({"id": movement_id, "user_id": user["id"]})
@@ -393,6 +414,184 @@ async def get_reports(user: dict = Depends(get_current_user), period: Optional[s
 @api_router.get("/health")
 async def health():
     return {"status": "ok"}
+
+# PDF Report
+@api_router.get("/reports/pdf")
+async def get_report_pdf(token: Optional[str] = None, period: Optional[str] = "monthly", client_id: Optional[str] = None):
+    # Auth via query param for direct download
+    if not token:
+        raise HTTPException(status_code=401, detail="Token mancante")
+    try:
+        if token.startswith("Bearer "):
+            token = token[7:]
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        user_id = payload.get("user_id")
+        user = await db.users.find_one({"id": user_id}, {"_id": 0})
+        if not user:
+            raise HTTPException(status_code=401, detail="Utente non trovato")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Token non valido")
+
+    # Date range
+    now = datetime.now(timezone.utc)
+    if period == "weekly":
+        start_date = (now - timedelta(days=7)).isoformat()
+        period_label = "Settimanale"
+    elif period == "yearly":
+        start_date = (now - timedelta(days=365)).isoformat()
+        period_label = "Annuale"
+    else:
+        start_date = (now - timedelta(days=30)).isoformat()
+        period_label = "Mensile"
+
+    query = {"user_id": user_id, "created_at": {"$gte": start_date}}
+    if client_id:
+        query["client_id"] = client_id
+    movements = await db.movements.find(query, {"_id": 0}).sort("created_at", -1).to_list(10000)
+    clients = await db.clients.find({"user_id": user_id}, {"_id": 0}).to_list(1000)
+
+    # Generate PDF
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=20*mm, bottomMargin=20*mm, leftMargin=15*mm, rightMargin=15*mm)
+    elements = []
+    styles = getSampleStyleSheet()
+
+    title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=22, textColor=colors.HexColor('#0F172A'), spaceAfter=6)
+    subtitle_style = ParagraphStyle('CustomSubtitle', parent=styles['Normal'], fontSize=12, textColor=colors.HexColor('#64748B'), spaceAfter=20)
+    section_style = ParagraphStyle('Section', parent=styles['Heading2'], fontSize=14, textColor=colors.HexColor('#0F172A'), spaceBefore=16, spaceAfter=8)
+    normal_style = ParagraphStyle('CustomNormal', parent=styles['Normal'], fontSize=10, textColor=colors.HexColor('#334155'))
+
+    # Header
+    elements.append(Paragraph("ISOC PALLET", title_style))
+    elements.append(Paragraph(f"Report {period_label} - {now.strftime('%d/%m/%Y')}", subtitle_style))
+    elements.append(Paragraph(f"Operatore: {user['name']} - {user.get('company', '')}", normal_style))
+    elements.append(Spacer(1, 10*mm))
+
+    # Summary
+    total_loaded = sum(m["quantity"] for m in movements if m["movement_type"] == "carico")
+    total_unloaded = sum(m["quantity"] for m in movements if m["movement_type"] == "scarico")
+    balance = total_loaded - total_unloaded
+
+    elements.append(Paragraph("Riepilogo Generale", section_style))
+    summary_data = [
+        ["Totale Caricati", "Totale Scaricati", "Saldo"],
+        [str(total_loaded), str(total_unloaded), str(balance)]
+    ]
+    summary_table = Table(summary_data, colWidths=[60*mm, 60*mm, 60*mm])
+    summary_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#F59E0B')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 11),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.HexColor('#F8FAFC')),
+        ('TOPPADDING', (0, 0), (-1, -1), 8),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+    ]))
+    elements.append(summary_table)
+    elements.append(Spacer(1, 6*mm))
+
+    # By pallet type
+    elements.append(Paragraph("Dettaglio per Tipo Bancale", section_style))
+    type_data = [["Tipo", "Caricati", "Scaricati", "Saldo"]]
+    for ptype in ["EPAL", "EUR", "A PERDERE"]:
+        loaded = sum(m["quantity"] for m in movements if m["pallet_type"] == ptype and m["movement_type"] == "carico")
+        unloaded = sum(m["quantity"] for m in movements if m["pallet_type"] == ptype and m["movement_type"] == "scarico")
+        type_data.append([ptype, str(loaded), str(unloaded), str(loaded - unloaded)])
+
+    type_table = Table(type_data, colWidths=[45*mm, 45*mm, 45*mm, 45*mm])
+    type_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.HexColor('#F8FAFC')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#F8FAFC'), colors.white]),
+        ('TOPPADDING', (0, 0), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    elements.append(type_table)
+    elements.append(Spacer(1, 6*mm))
+
+    # By client
+    client_map = {}
+    for m in movements:
+        cid = m["client_id"]
+        if cid not in client_map:
+            client_map[cid] = {"client_name": m["client_name"], "loaded": 0, "unloaded": 0}
+        if m["movement_type"] == "carico":
+            client_map[cid]["loaded"] += m["quantity"]
+        else:
+            client_map[cid]["unloaded"] += m["quantity"]
+
+    if client_map:
+        elements.append(Paragraph("Dettaglio per Cliente", section_style))
+        client_data = [["Cliente", "Caricati", "Scaricati", "Saldo"]]
+        for cid, cdata in client_map.items():
+            client_data.append([
+                cdata["client_name"],
+                str(cdata["loaded"]),
+                str(cdata["unloaded"]),
+                str(cdata["loaded"] - cdata["unloaded"])
+            ])
+        client_table = Table(client_data, colWidths=[70*mm, 35*mm, 35*mm, 40*mm])
+        client_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('ALIGN', (1, 0), (-1, -1), 'CENTER'),
+            ('ALIGN', (0, 0), (0, -1), 'LEFT'),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.HexColor('#F8FAFC')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#F8FAFC'), colors.white]),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        elements.append(client_table)
+        elements.append(Spacer(1, 6*mm))
+
+    # Movements list
+    if movements:
+        elements.append(Paragraph("Elenco Movimenti", section_style))
+        mov_data = [["Data", "Tipo", "Bancale", "Qtà", "Cliente", "Luogo"]]
+        for m in movements:
+            dt = datetime.fromisoformat(m["created_at"]).strftime("%d/%m/%Y %H:%M")
+            tipo = "Carico" if m["movement_type"] == "carico" else "Scarico"
+            mov_data.append([dt, tipo, m["pallet_type"], str(m["quantity"]), m["client_name"][:20], m.get("location", "")[:15]])
+
+        mov_table = Table(mov_data, colWidths=[30*mm, 22*mm, 25*mm, 15*mm, 45*mm, 43*mm])
+        mov_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('FONTSIZE', (0, 1), (-1, -1), 8),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#F8FAFC'), colors.white]),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ]))
+        elements.append(mov_table)
+
+    # Footer
+    elements.append(Spacer(1, 10*mm))
+    footer_style = ParagraphStyle('Footer', parent=styles['Normal'], fontSize=8, textColor=colors.HexColor('#94A3B8'), alignment=TA_CENTER)
+    elements.append(Paragraph(f"Generato da Isoc Pallet il {now.strftime('%d/%m/%Y alle %H:%M')}", footer_style))
+
+    doc.build(elements)
+    buffer.seek(0)
+
+    filename = f"isoc_pallet_report_{period}_{now.strftime('%Y%m%d')}.pdf"
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
 
 app.include_router(api_router)
 

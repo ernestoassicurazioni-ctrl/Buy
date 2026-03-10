@@ -54,6 +54,10 @@ export const movementsApi = {
   createBatch: (data: { movement_type: string; items: { pallet_type: string; quantity: number }[]; client_id: string; client_name: string; notes?: string; location?: string }) =>
     apiCall('/movements/batch', { method: 'POST', body: JSON.stringify(data) }),
   delete: (id: string) => apiCall(`/movements/${id}`, { method: 'DELETE' }),
+  getBalance: (clientId?: string) => {
+    const query = clientId ? `?client_id=${clientId}` : '';
+    return apiCall(`/movements/balance${query}`);
+  },
 };
 
 // Dashboard
@@ -68,5 +72,9 @@ export const reportsApi = {
       Object.fromEntries(Object.entries(params).filter(([, v]) => v))
     ).toString() : '';
     return apiCall(`/reports${query}`);
+  },
+  getPdfUrl: async (period: string = 'monthly') => {
+    const token = await getToken();
+    return `${BASE_URL}/api/reports/pdf?token=${token}&period=${period}`;
   },
 };

@@ -82,7 +82,7 @@ export default function AuthScreen() {
             <View style={styles.logoIcon}>
               <Truck size={40} color={Colors.textInverse} />
             </View>
-            <Text style={styles.appName}>Gestione Bancali</Text>
+            <Text style={styles.appName}>Isoc Pallet</Text>
             <Text style={styles.tagline}>Traccia i tuoi bancali in modo semplice</Text>
           </View>
 

@@ -241,3 +241,90 @@ class TestMovements:
         )
         assert create_response.status_code == 400
         print(f"✓ Batch with all zero quantities properly rejected")
+
+
+class TestMovementBalance:
+    """NEW FEATURE: Balance endpoint tests"""
+
+    def test_get_global_balance(self, api_client, auth_headers):
+        """Test getting global balance without client_id filter"""
+        response = api_client.get(
+            f"{BASE_URL}/api/movements/balance",
+            headers=auth_headers
+        )
+        assert response.status_code == 200
+        balance = response.json()
+        
+        # Verify structure: should return balance for all pallet types
+        assert isinstance(balance, dict)
+        expected_types = ['EPAL', 'EUR', 'A PERDERE']
+        for ptype in expected_types:
+            assert ptype in balance
+            assert isinstance(balance[ptype], int)
+        
+        print(f"✓ Global balance passed: EPAL={balance['EPAL']}, EUR={balance['EUR']}, A PERDERE={balance['A PERDERE']}")
+
+    def test_get_client_specific_balance(self, api_client, auth_headers, test_client_id):
+        """Test getting balance for a specific client"""
+        # First create some movements for this client
+        movements = [
+            {"movement_type": "carico", "pallet_type": "EPAL", "quantity": 100},
+            {"movement_type": "carico", "pallet_type": "EUR", "quantity": 50},
+            {"movement_type": "scarico", "pallet_type": "EPAL", "quantity": 30}
+        ]
+        
+        for mov_data in movements:
+            mov_data.update({
+                "client_id": test_client_id,
+                "client_name": "TEST_Balance Client",
+                "notes": "Balance test",
+                "location": "Test"
+            })
+            api_client.post(f"{BASE_URL}/api/movements", json=mov_data, headers=auth_headers)
+        
+        # Get balance for this client
+        response = api_client.get(
+            f"{BASE_URL}/api/movements/balance?client_id={test_client_id}",
+            headers=auth_headers
+        )
+        assert response.status_code == 200
+        balance = response.json()
+        
+        # Verify calculations
+        assert balance['EPAL'] == 70  # 100 - 30
+        assert balance['EUR'] == 50   # 50 - 0
+        assert balance['A PERDERE'] == 0  # no movements
+        
+        print(f"✓ Client-specific balance passed: EPAL={balance['EPAL']}, EUR={balance['EUR']}, A PERDERE={balance['A PERDERE']}")
+
+    def test_balance_updates_after_movements(self, api_client, auth_headers):
+        """Test that balance updates correctly after creating movements"""
+        # Get initial balance
+        initial_response = api_client.get(
+            f"{BASE_URL}/api/movements/balance",
+            headers=auth_headers
+        )
+        initial_balance = initial_response.json()
+        
+        # Create a carico movement
+        carico_data = {
+            "movement_type": "carico",
+            "pallet_type": "EPAL",
+            "quantity": 25,
+            "client_id": "balance-test-client",
+            "client_name": "TEST_Balance Update Client",
+            "notes": "Testing balance update"
+        }
+        api_client.post(f"{BASE_URL}/api/movements", json=carico_data, headers=auth_headers)
+        
+        # Get updated balance
+        updated_response = api_client.get(
+            f"{BASE_URL}/api/movements/balance",
+            headers=auth_headers
+        )
+        updated_balance = updated_response.json()
+        
+        # Verify balance increased by 25
+        assert updated_balance['EPAL'] == initial_balance['EPAL'] + 25
+        
+        print(f"✓ Balance correctly updates after movements: {initial_balance['EPAL']} → {updated_balance['EPAL']}")
