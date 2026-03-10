@@ -14,7 +14,7 @@ App mobile per autotrasportatori per la gestione dei bancali con tracciamento ca
 - **Scarico intelligente**: Banner con saldo disponibile per tipo bancale
 - **Clienti**: Rubrica clienti con CRUD completo
 - **Statistiche**: Report per periodo con breakdown per tipo e per cliente
-- **Export PDF**: Report PDF e Scarico completo movimenti mensili
+- **Export PDF**: Report PDF e Scarico completo movimenti mensili con **raggruppamento per N. Viaggio** (carico e scarico sulla stessa riga, saldo per tipo bancale)
 - **Tipi bancali**: EPAL, EUR, A PERDERE
 
 ## Tech Stack
