@@ -1,0 +1,331 @@
+{
+  "brand_identity": {
+    "app_name": "Gestione Bancali",
+    "tone": "Professional, Industrial, High-Contrast, Efficient",
+    "theme_mode": "dark",
+    "persona": "The Night Hauler - Reliable tool for the road"
+  },
+  "colors": {
+    "background": {
+      "primary": "#0F172A",
+      "secondary": "#1E293B",
+      "tertiary": "#334155",
+      "modal_overlay": "rgba(0, 0, 0, 0.7)"
+    },
+    "text": {
+      "primary": "#F8FAFC",
+      "secondary": "#94A3B8",
+      "muted": "#64748B",
+      "inverse": "#0F172A"
+    },
+    "action": {
+      "primary": "#F59E0B",
+      "primary_pressed": "#D97706",
+      "secondary": "#334155",
+      "secondary_pressed": "#475569",
+      "success": "#22C55E",
+      "danger": "#EF4444",
+      "warning": "#F59E0B",
+      "info": "#3B82F6"
+    },
+    "border": {
+      "default": "#334155",
+      "focused": "#F59E0B",
+      "error": "#EF4444"
+    }
+  },
+  "typography": {
+    "font_family": {
+      "heading": "System",
+      "body": "System"
+    },
+    "scale": {
+      "xs": 12,
+      "sm": 14,
+      "base": 16,
+      "lg": 18,
+      "xl": 20,
+      "2xl": 24,
+      "3xl": 30,
+      "4xl": 36
+    },
+    "weights": {
+      "regular": "400",
+      "medium": "500",
+      "bold": "700",
+      "heavy": "900"
+    },
+    "styles": {
+      "h1": {
+        "fontSize": 30,
+        "fontWeight": "700",
+        "color": "#F8FAFC",
+        "marginBottom": 16
+      },
+      "h2": {
+        "fontSize": 24,
+        "fontWeight": "600",
+        "color": "#F8FAFC",
+        "marginBottom": 12
+      },
+      "h3": {
+        "fontSize": 20,
+        "fontWeight": "600",
+        "color": "#F8FAFC",
+        "marginBottom": 8
+      },
+      "body": {
+        "fontSize": 16,
+        "fontWeight": "400",
+        "color": "#94A3B8",
+        "lineHeight": 24
+      },
+      "label": {
+        "fontSize": 14,
+        "fontWeight": "500",
+        "color": "#94A3B8",
+        "marginBottom": 6,
+        "textTransform": "uppercase",
+        "letterSpacing": 1
+      },
+      "button_text": {
+        "fontSize": 16,
+        "fontWeight": "700",
+        "color": "#0F172A",
+        "textTransform": "uppercase"
+      }
+    }
+  },
+  "spacing": {
+    "xs": 4,
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "xl": 32,
+    "2xl": 48,
+    "screen_padding": 16,
+    "card_padding": 16
+  },
+  "components": {
+    "button": {
+      "primary": {
+        "backgroundColor": "#F59E0B",
+        "height": 56,
+        "borderRadius": 8,
+        "justifyContent": "center",
+        "alignItems": "center",
+        "elevation": 2,
+        "shadowColor": "#F59E0B",
+        "shadowOffset": { "width": 0, "height": 4 },
+        "shadowOpacity": 0.2,
+        "shadowRadius": 4
+      },
+      "secondary": {
+        "backgroundColor": "#334155",
+        "height": 56,
+        "borderRadius": 8,
+        "justifyContent": "center",
+        "alignItems": "center",
+        "borderWidth": 1,
+        "borderColor": "#475569"
+      },
+      "danger": {
+        "backgroundColor": "#EF4444",
+        "height": 56,
+        "borderRadius": 8,
+        "justifyContent": "center",
+        "alignItems": "center"
+      },
+      "text_style": {
+        "color": "#0F172A",
+        "fontSize": 16,
+        "fontWeight": "700",
+        "textTransform": "uppercase",
+        "letterSpacing": 0.5
+      }
+    },
+    "input": {
+      "container": {
+        "backgroundColor": "#1E293B",
+        "borderWidth": 1,
+        "borderColor": "#334155",
+        "borderRadius": 8,
+        "height": 56,
+        "paddingHorizontal": 16,
+        "marginBottom": 16,
+        "color": "#F8FAFC",
+        "justifyContent": "center"
+      },
+      "text": {
+        "color": "#F8FAFC",
+        "fontSize": 16
+      },
+      "placeholder_color": "#64748B"
+    },
+    "card": {
+      "container": {
+        "backgroundColor": "#1E293B",
+        "borderRadius": 12,
+        "padding": 16,
+        "marginBottom": 12,
+        "borderWidth": 1,
+        "borderColor": "#334155",
+        "shadowColor": "#000",
+        "shadowOffset": { "width": 0, "height": 2 },
+        "shadowOpacity": 0.1,
+        "shadowRadius": 4,
+        "elevation": 2
+      },
+      "header": {
+        "flexDirection": "row",
+        "justifyContent": "space-between",
+        "alignItems": "center",
+        "marginBottom": 12
+      }
+    }
+  },
+  "layout_strategies": {
+    "safe_area": {
+      "backgroundColor": "#0F172A",
+      "flex": 1
+    },
+    "scroll_view_content": {
+      "padding": 16,
+      "paddingBottom": 100
+    },
+    "dashboard_grid": {
+      "flexDirection": "row",
+      "flexWrap": "wrap",
+      "justifyContent": "space-between",
+      "gap": 12
+    },
+    "bottom_tab_bar": {
+      "backgroundColor": "#1E293B",
+      "borderTopColor": "#334155",
+      "height": 60,
+      "paddingBottom": 8,
+      "activeTintColor": "#F59E0B",
+      "inactiveTintColor": "#64748B"
+    }
+  },
+  "assets": {
+    "images": {
+      "login_bg": "https://images.unsplash.com/photo-1611356013133-c9473fe5c7c3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxNzV8MHwxfHNlYXJjaHwxfHx0cnVjayUyMGNhYmluJTIwbmlnaHQlMjBsb2dpc3RpY3MlMjB3YXJlaG91c2UlMjBwYWxsZXRzfGVufDB8fHx8MTc3MzEyMzU1Nnww&ixlib=rb-4.1.0&q=85",
+      "dashboard_hero": "https://images.unsplash.com/photo-1595546440771-84f0b521a533?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxNzV8MHwxfHNlYXJjaHwyfHx0cnVjayUyMGNhYmluJTIwbmlnaHQlMjBsb2dpc3RpY3MlMjB3YXJlaG91c2UlMjBwYWxsZXRzfGVufDB8fHx8MTc3MzEyMzU1Nnww&ixlib=rb-4.1.0&q=85",
+      "logo_placeholder": "https://via.placeholder.com/150/F59E0B/0F172A?text=BancaliPro"
+    },
+    "icons": {
+      "provider": "lucide-react-native",
+      "mapping": {
+        "dashboard": "LayoutDashboard",
+        "movements": "ArrowLeftRight",
+        "clients": "Users",
+        "reports": "BarChart3",
+        "profile": "User",
+        "add": "Plus",
+        "load": "ArrowDownCircle",
+        "unload": "ArrowUpCircle",
+        "calendar": "Calendar",
+        "settings": "Settings",
+        "logout": "LogOut",
+        "search": "Search",
+        "filter": "Filter",
+        "edit": "Edit2",
+        "delete": "Trash2"
+      }
+    }
+  },
+  "localization": {
+    "app_name": "Gestione Bancali",
+    "common": {
+      "loading": "Caricamento...",
+      "error": "Errore",
+      "success": "Successo",
+      "save": "Salva",
+      "cancel": "Annulla",
+      "delete": "Elimina",
+      "edit": "Modifica",
+      "add": "Aggiungi",
+      "confirm": "Conferma",
+      "search": "Cerca Cliente...",
+      "filter": "Filtra",
+      "back": "Indietro",
+      "next": "Avanti"
+    },
+    "auth": {
+      "login_title": "Accedi",
+      "register_title": "Registrati",
+      "email_label": "Email",
+      "password_label": "Password",
+      "name_label": "Nome Completo",
+      "company_label": "Azienda",
+      "login_button": "ACCEDI",
+      "register_button": "CREA ACCOUNT",
+      "forgot_password": "Password dimenticata?",
+      "no_account": "Non hai un account? Registrati"
+    },
+    "dashboard": {
+      "title": "Panoramica",
+      "total_pallets": "Bancali Totali",
+      "today_movements": "Movimenti Oggi",
+      "active_clients": "Clienti Attivi",
+      "recent_activity": "Attività Recente",
+      "quick_actions": "Azioni Rapide",
+      "new_load": "Nuovo Carico",
+      "new_unload": "Nuovo Scarico"
+    },
+    "movements": {
+      "title": "Movimenti",
+      "load": "CARICO",
+      "unload": "SCARICO",
+      "type_epal": "EPAL",
+      "type_eur": "EUR",
+      "type_disposable": "A PERDERE",
+      "quantity": "Quantità",
+      "client": "Cliente",
+      "date": "Data",
+      "notes": "Note",
+      "location": "Luogo"
+    },
+    "clients": {
+      "title": "Clienti",
+      "add_client": "Nuovo Cliente",
+      "name": "Nome Azienda",
+      "vat": "Partita IVA",
+      "address": "Indirizzo",
+      "contact": "Contatto",
+      "phone": "Telefono",
+      "email": "Email"
+    },
+    "reports": {
+      "title": "Statistiche",
+      "weekly": "Settimanale",
+      "monthly": "Mensile",
+      "yearly": "Annuale",
+      "pallets_in": "Entrati",
+      "pallets_out": "Usciti",
+      "balance": "Saldo"
+    }
+  },
+  "instructions_to_main_agent": [
+    "STRICTLY FOLLOW REACT NATIVE EXPO CONSTRAINTS.",
+    "DO NOT USE HTML TAGS (div, span, h1, etc). Use View, Text, TouchableOpacity.",
+    "DO NOT USE CSS FILES. Use StyleSheet.create().",
+    "DO NOT USE TAILWIND CLASSNAMES. Use style objects.",
+    "Use expo-router for navigation (app directory).",
+    "Use lucide-react-native for icons.",
+    "Implement the 'Dark Professional' theme using the provided color palette.",
+    "Ensure all text is in Italian using the localization object.",
+    "Make touch targets large (min 48px) for thumb-friendly usage.",
+    "Use the provided image URLs for background and hero sections.",
+    "All interactive elements MUST have a data-testid attribute for testing."
+  ],
+  "universal_guidelines": [
+    "Design for high contrast and low light conditions (Truck Cabin mode).",
+    "Avoid complex gradients, stick to solid colors for readability.",
+    "Use large font sizes for key information (Numbers, Status).",
+    "Ensure inputs are easy to tap with gloves or while moving.",
+    "Provide clear feedback (Green/Red) for success/error states.",
+    "Prioritize performance and offline capability (though logic is backend, UI should feel snappy)."
+  ]
+}
