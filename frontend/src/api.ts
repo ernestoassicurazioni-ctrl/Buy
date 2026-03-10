@@ -51,12 +51,19 @@ export const movementsApi = {
     return apiCall(`/movements${query}`);
   },
   create: (data: any) => apiCall('/movements', { method: 'POST', body: JSON.stringify(data) }),
-  createBatch: (data: { movement_type: string; items: { pallet_type: string; quantity: number }[]; client_id: string; client_name: string; notes?: string; location?: string }) =>
+  createBatch: (data: { movement_type: string; items: { pallet_type: string; quantity: number }[]; client_id: string; client_name: string; notes?: string; location?: string; movement_date?: string }) =>
     apiCall('/movements/batch', { method: 'POST', body: JSON.stringify(data) }),
   delete: (id: string) => apiCall(`/movements/${id}`, { method: 'DELETE' }),
   getBalance: (clientId?: string) => {
     const query = clientId ? `?client_id=${clientId}` : '';
     return apiCall(`/movements/balance${query}`);
+  },
+  getExportPdfUrl: async (month?: number, year?: number) => {
+    const token = await getToken();
+    const now = new Date();
+    const m = month || now.getMonth() + 1;
+    const y = year || now.getFullYear();
+    return `${BASE_URL}/api/movements/export-pdf?token=${token}&month=${m}&year=${y}`;
   },
 };
 

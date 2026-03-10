@@ -5,13 +5,25 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ArrowDownCircle, ArrowUpCircle, Package, Check, Plus, Minus, Trash2, Info } from 'lucide-react-native';
+import { ArrowLeft, ArrowDownCircle, ArrowUpCircle, Package, Check, Plus, Minus, Trash2, Info, Calendar } from 'lucide-react-native';
 import { Colors } from '../src/colors';
 import { movementsApi, clientsApi } from '../src/api';
 
 const PALLET_TYPES = ['EPAL', 'EUR', 'A PERDERE'];
 
 type PalletRow = { pallet_type: string; quantity: string };
+
+const formatTodayDDMMYYYY = (d: Date = new Date()) => {
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm}/${d.getFullYear()}`;
+};
+
+const getYesterday = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d;
+};
 
 export default function AddMovementScreen() {
   const router = useRouter();
@@ -22,6 +34,8 @@ export default function AddMovementScreen() {
   const [clientName, setClientName] = useState('');
   const [notes, setNotes] = useState('');
   const [location, setLocation] = useState('');
+  const [movementDate, setMovementDate] = useState(formatTodayDDMMYYYY());
+  const [dateLabel, setDateLabel] = useState<'oggi' | 'ieri' | 'custom'>('oggi');
   const [clients, setClients] = useState<any[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loadingClients, setLoadingClients] = useState(true);
@@ -120,6 +134,7 @@ export default function AddMovementScreen() {
         client_name: clientName.trim(),
         notes: notes.trim(),
         location: location.trim(),
+        movement_date: movementDate,
       });
       router.back();
     } catch (err: any) {
@@ -140,6 +155,59 @@ export default function AddMovementScreen() {
             </TouchableOpacity>
             <Text style={styles.title}>Nuovo Movimento</Text>
             <View style={{ width: 44 }} />
+          </View>
+
+          {/* Date Selector */}
+          <Text style={styles.label}>DATA MOVIMENTO</Text>
+          <View style={styles.dateSection}>
+            <View style={styles.dateQuickRow}>
+              <TouchableOpacity
+                testID="date-today-btn"
+                style={[styles.dateQuickBtn, dateLabel === 'oggi' && styles.dateQuickBtnActive]}
+                onPress={() => { setMovementDate(formatTodayDDMMYYYY()); setDateLabel('oggi'); }}
+              >
+                <Text style={[styles.dateQuickText, dateLabel === 'oggi' && styles.dateQuickTextActive]}>Oggi</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="date-yesterday-btn"
+                style={[styles.dateQuickBtn, dateLabel === 'ieri' && styles.dateQuickBtnActive]}
+                onPress={() => { setMovementDate(formatTodayDDMMYYYY(getYesterday())); setDateLabel('ieri'); }}
+              >
+                <Text style={[styles.dateQuickText, dateLabel === 'ieri' && styles.dateQuickTextActive]}>Ieri</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="date-custom-btn"
+                style={[styles.dateQuickBtn, dateLabel === 'custom' && styles.dateQuickBtnActive]}
+                onPress={() => setDateLabel('custom')}
+              >
+                <Calendar size={16} color={dateLabel === 'custom' ? Colors.textInverse : Colors.textSecondary} />
+                <Text style={[styles.dateQuickText, dateLabel === 'custom' && styles.dateQuickTextActive]}>Altra data</Text>
+              </TouchableOpacity>
+            </View>
+            {dateLabel === 'custom' ? (
+              <TextInput
+                testID="date-custom-input"
+                style={styles.dateInput}
+                placeholder="GG/MM/AAAA"
+                placeholderTextColor={Colors.textMuted}
+                value={movementDate}
+                onChangeText={(v) => {
+                  // Auto-format with slashes
+                  const clean = v.replace(/[^0-9]/g, '');
+                  let formatted = clean;
+                  if (clean.length > 2) formatted = clean.slice(0, 2) + '/' + clean.slice(2);
+                  if (clean.length > 4) formatted = clean.slice(0, 2) + '/' + clean.slice(2, 4) + '/' + clean.slice(4, 8);
+                  setMovementDate(formatted);
+                }}
+                keyboardType="number-pad"
+                maxLength={10}
+              />
+            ) : (
+              <View style={styles.dateDisplay}>
+                <Calendar size={18} color={Colors.actionPrimary} />
+                <Text style={styles.dateDisplayText}>{movementDate}</Text>
+              </View>
+            )}
           </View>
 
           {/* Movement Type */}
@@ -424,6 +492,29 @@ const styles = StyleSheet.create({
   },
   totalLabel: { fontSize: 15, fontWeight: '600', color: Colors.actionPrimary },
   totalNumber: { fontSize: 24, fontWeight: '900', color: Colors.actionPrimary },
+
+  // Date section
+  dateSection: { marginBottom: 16 },
+  dateQuickRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  dateQuickBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 12, borderRadius: 8, backgroundColor: Colors.bgSecondary,
+    borderWidth: 1, borderColor: Colors.borderDefault,
+  },
+  dateQuickBtnActive: { backgroundColor: Colors.actionPrimary, borderColor: Colors.actionPrimary },
+  dateQuickText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
+  dateQuickTextActive: { color: Colors.textInverse },
+  dateInput: {
+    backgroundColor: Colors.bgSecondary, borderWidth: 1, borderColor: Colors.borderDefault,
+    borderRadius: 8, height: 52, paddingHorizontal: 16,
+    color: Colors.textPrimary, fontSize: 18, fontWeight: '700', textAlign: 'center',
+  },
+  dateDisplay: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    backgroundColor: Colors.bgSecondary, borderRadius: 8, paddingVertical: 14,
+    borderWidth: 1, borderColor: Colors.borderDefault,
+  },
+  dateDisplayText: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
 
   input: {
     backgroundColor: Colors.bgSecondary, borderWidth: 1, borderColor: Colors.borderDefault,

@@ -1,11 +1,11 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Alert,
+  ActivityIndicator, RefreshControl, Alert, Linking, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Plus, ArrowDownCircle, ArrowUpCircle, Trash2, Package } from 'lucide-react-native';
+import { Plus, ArrowDownCircle, ArrowUpCircle, Trash2, Package, Download, FileText } from 'lucide-react-native';
 import { Colors } from '../../src/colors';
 import { movementsApi } from '../../src/api';
 
@@ -15,6 +15,7 @@ export default function MovementsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   const loadMovements = async () => {
     try {
@@ -53,9 +54,25 @@ export default function MovementsScreen() {
     ]);
   };
 
+  const handleExportPdf = async () => {
+    setDownloading(true);
+    try {
+      const url = await movementsApi.getExportPdfUrl();
+      if (Platform.OS === 'web') {
+        window.open(url, '_blank');
+      } else {
+        await Linking.openURL(url);
+      }
+    } catch (err) {
+      Alert.alert('Errore', 'Impossibile scaricare il PDF');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const formatDate = (isoString: string) => {
     const d = new Date(isoString);
-    return d.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' });
   };
 
   const renderMovement = ({ item }: { item: any }) => (
@@ -75,7 +92,7 @@ export default function MovementsScreen() {
               <Package size={12} color={Colors.actionPrimary} />
               <Text style={styles.palletTagText}>{item.pallet_type}</Text>
             </View>
-            <Text style={styles.cardDate}>{formatDate(item.created_at)}</Text>
+            <Text style={styles.cardDate}>{formatDate(item.movement_date || item.created_at)}</Text>
           </View>
           {item.notes ? <Text style={styles.cardNotes}>{item.notes}</Text> : null}
           {item.location ? <Text style={styles.cardLocation}>{item.location}</Text> : null}
@@ -97,13 +114,30 @@ export default function MovementsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Movimenti</Text>
-        <TouchableOpacity
-          testID="add-movement-btn"
-          style={styles.addBtn}
-          onPress={() => router.push('/add-movement')}
-        >
-          <Plus size={22} color={Colors.textInverse} />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            testID="export-movements-pdf-btn"
+            style={[styles.exportBtn, downloading && { opacity: 0.6 }]}
+            onPress={handleExportPdf}
+            disabled={downloading}
+          >
+            {downloading ? (
+              <ActivityIndicator size="small" color={Colors.textInverse} />
+            ) : (
+              <>
+                <Download size={16} color={Colors.textInverse} />
+                <Text style={styles.exportBtnText}>PDF</Text>
+              </>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="add-movement-btn"
+            style={styles.addBtn}
+            onPress={() => router.push('/add-movement')}
+          >
+            <Plus size={22} color={Colors.textInverse} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Filters */}
@@ -151,6 +185,12 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, paddingBottom: 8 },
   title: { fontSize: 28, fontWeight: '700', color: Colors.textPrimary },
+  headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  exportBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 14, height: 48, borderRadius: 14, backgroundColor: Colors.info,
+  },
+  exportBtnText: { fontSize: 13, fontWeight: '700', color: Colors.textInverse },
   addBtn: {
     width: 48, height: 48, borderRadius: 14, backgroundColor: Colors.actionPrimary,
     justifyContent: 'center', alignItems: 'center',

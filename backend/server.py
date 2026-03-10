@@ -92,6 +92,7 @@ class MovementCreate(BaseModel):
     client_name: str
     notes: Optional[str] = ""
     location: Optional[str] = ""
+    movement_date: Optional[str] = ""  # User-specified date DD/MM/YYYY
 
 class BatchMovementCreate(BaseModel):
     movement_type: str
@@ -100,6 +101,7 @@ class BatchMovementCreate(BaseModel):
     client_name: str
     notes: Optional[str] = ""
     location: Optional[str] = ""
+    movement_date: Optional[str] = ""  # User-specified date DD/MM/YYYY
 
 class MovementResponse(BaseModel):
     id: str
@@ -112,6 +114,7 @@ class MovementResponse(BaseModel):
     location: str
     user_id: str
     created_at: str
+    movement_date: str
 
 class DashboardStats(BaseModel):
     total_loaded: int
@@ -249,6 +252,19 @@ async def delete_client(client_id: str, user: dict = Depends(get_current_user)):
 
 # ==================== MOVEMENT ROUTES ====================
 
+def resolve_movement_date(movement_date_str: Optional[str]) -> str:
+    """Convert DD/MM/YYYY to ISO format, or return current UTC time."""
+    if movement_date_str and movement_date_str.strip():
+        try:
+            parts = movement_date_str.strip().split('/')
+            if len(parts) == 3:
+                day, month, year = int(parts[0]), int(parts[1]), int(parts[2])
+                dt = datetime(year, month, day, 12, 0, 0, tzinfo=timezone.utc)
+                return dt.isoformat()
+        except (ValueError, IndexError):
+            pass
+    return datetime.now(timezone.utc).isoformat()
+
 @api_router.get("/movements", response_model=List[MovementResponse])
 async def get_movements(user: dict = Depends(get_current_user), client_id: Optional[str] = None, movement_type: Optional[str] = None, pallet_type: Optional[str] = None):
     query = {"user_id": user["id"]}
@@ -259,7 +275,11 @@ async def get_movements(user: dict = Depends(get_current_user), client_id: Optio
     if pallet_type:
         query["pallet_type"] = pallet_type
     
-    movements = await db.movements.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    movements = await db.movements.find(query, {"_id": 0}).sort("movement_date", -1).to_list(1000)
+    # Backward compat: add movement_date if missing
+    for m in movements:
+        if "movement_date" not in m:
+            m["movement_date"] = m["created_at"]
     return [MovementResponse(**m) for m in movements]
 
 @api_router.post("/movements", response_model=MovementResponse)
@@ -267,6 +287,7 @@ async def create_movement(data: MovementCreate, user: dict = Depends(get_current
     if data.quantity <= 0:
         raise HTTPException(status_code=400, detail="Quantità deve essere maggiore di zero")
     
+    mov_date = resolve_movement_date(data.movement_date)
     movement_doc = {
         "id": str(uuid.uuid4()),
         "movement_type": data.movement_type,
@@ -277,7 +298,8 @@ async def create_movement(data: MovementCreate, user: dict = Depends(get_current
         "notes": data.notes or "",
         "location": data.location or "",
         "user_id": user["id"],
-        "created_at": datetime.now(timezone.utc).isoformat()
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "movement_date": mov_date,
     }
     await db.movements.insert_one(movement_doc)
     return MovementResponse(**{k: v for k, v in movement_doc.items() if k != "_id"})
@@ -285,6 +307,7 @@ async def create_movement(data: MovementCreate, user: dict = Depends(get_current
 @api_router.post("/movements/batch", response_model=List[MovementResponse])
 async def create_batch_movements(data: BatchMovementCreate, user: dict = Depends(get_current_user)):
     created = []
+    mov_date = resolve_movement_date(data.movement_date)
     for item in data.items:
         if item.quantity <= 0:
             continue
@@ -298,7 +321,8 @@ async def create_batch_movements(data: BatchMovementCreate, user: dict = Depends
             "notes": data.notes or "",
             "location": data.location or "",
             "user_id": user["id"],
-            "created_at": datetime.now(timezone.utc).isoformat()
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "movement_date": mov_date,
         }
         await db.movements.insert_one(movement_doc)
         created.append(MovementResponse(**{k: v for k, v in movement_doc.items() if k != "_id"}))
@@ -333,6 +357,9 @@ async def get_dashboard_stats(user: dict = Depends(get_current_user)):
     user_id = user["id"]
     
     all_movements = await db.movements.find({"user_id": user_id}, {"_id": 0}).sort("created_at", -1).to_list(10000)
+    for m in all_movements:
+        if "movement_date" not in m:
+            m["movement_date"] = m["created_at"]
     
     total_loaded = sum(m["quantity"] for m in all_movements if m["movement_type"] == "carico")
     total_unloaded = sum(m["quantity"] for m in all_movements if m["movement_type"] == "scarico")
@@ -379,6 +406,9 @@ async def get_reports(user: dict = Depends(get_current_user), period: Optional[s
         query["client_id"] = client_id
     
     movements = await db.movements.find(query, {"_id": 0}).sort("created_at", -1).to_list(10000)
+    for m in movements:
+        if "movement_date" not in m:
+            m["movement_date"] = m["created_at"]
     
     total_loaded = sum(m["quantity"] for m in movements if m["movement_type"] == "carico")
     total_unloaded = sum(m["quantity"] for m in movements if m["movement_type"] == "scarico")
@@ -414,6 +444,134 @@ async def get_reports(user: dict = Depends(get_current_user), period: Optional[s
 @api_router.get("/health")
 async def health():
     return {"status": "ok"}
+
+# Movements PDF export (monthly)
+@api_router.get("/movements/export-pdf")
+async def export_movements_pdf(token: Optional[str] = None, month: Optional[int] = None, year: Optional[int] = None):
+    if not token:
+        raise HTTPException(status_code=401, detail="Token mancante")
+    try:
+        if token.startswith("Bearer "):
+            token = token[7:]
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        user_id = payload.get("user_id")
+        user = await db.users.find_one({"id": user_id}, {"_id": 0})
+        if not user:
+            raise HTTPException(status_code=401, detail="Utente non trovato")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Token non valido")
+
+    now = datetime.now(timezone.utc)
+    target_month = month or now.month
+    target_year = year or now.year
+    
+    # Date range for month
+    month_start = datetime(target_year, target_month, 1, tzinfo=timezone.utc)
+    if target_month == 12:
+        month_end = datetime(target_year + 1, 1, 1, tzinfo=timezone.utc)
+    else:
+        month_end = datetime(target_year, target_month + 1, 1, tzinfo=timezone.utc)
+
+    all_movements = await db.movements.find({"user_id": user_id}, {"_id": 0}).to_list(10000)
+    # Filter by movement_date within month
+    movements = []
+    for m in all_movements:
+        md = m.get("movement_date", m["created_at"])
+        try:
+            dt = datetime.fromisoformat(md)
+            if month_start <= dt.replace(tzinfo=timezone.utc) < month_end:
+                m["movement_date"] = md
+                movements.append(m)
+        except (ValueError, TypeError):
+            pass
+    movements.sort(key=lambda x: x.get("movement_date", x["created_at"]), reverse=True)
+
+    month_names_it = ["", "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
+                       "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"]
+    month_label = f"{month_names_it[target_month]} {target_year}"
+
+    # Generate PDF
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=20*mm, bottomMargin=20*mm, leftMargin=15*mm, rightMargin=15*mm)
+    elements = []
+    styles = getSampleStyleSheet()
+
+    title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=22, textColor=colors.HexColor('#0F172A'), spaceAfter=6)
+    subtitle_style = ParagraphStyle('CustomSubtitle', parent=styles['Normal'], fontSize=12, textColor=colors.HexColor('#64748B'), spaceAfter=20)
+    section_style = ParagraphStyle('Section', parent=styles['Heading2'], fontSize=14, textColor=colors.HexColor('#0F172A'), spaceBefore=16, spaceAfter=8)
+    normal_style = ParagraphStyle('CustomNormal', parent=styles['Normal'], fontSize=10, textColor=colors.HexColor('#334155'))
+
+    elements.append(Paragraph("ISOC PALLET", title_style))
+    elements.append(Paragraph(f"Scarico Completo Movimenti - {month_label}", subtitle_style))
+    elements.append(Paragraph(f"Operatore: {user['name']} - {user.get('company', '')}", normal_style))
+    elements.append(Spacer(1, 8*mm))
+
+    total_loaded = sum(m["quantity"] for m in movements if m["movement_type"] == "carico")
+    total_unloaded = sum(m["quantity"] for m in movements if m["movement_type"] == "scarico")
+
+    elements.append(Paragraph("Riepilogo Mese", section_style))
+    summary_data = [
+        ["Totale Caricati", "Totale Scaricati", "Saldo", "N. Movimenti"],
+        [str(total_loaded), str(total_unloaded), str(total_loaded - total_unloaded), str(len(movements))]
+    ]
+    summary_table = Table(summary_data, colWidths=[45*mm, 45*mm, 45*mm, 45*mm])
+    summary_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#F59E0B')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 11),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.HexColor('#F8FAFC')),
+        ('TOPPADDING', (0, 0), (-1, -1), 8),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+    ]))
+    elements.append(summary_table)
+    elements.append(Spacer(1, 6*mm))
+
+    # All movements
+    if movements:
+        elements.append(Paragraph(f"Elenco Completo Movimenti ({len(movements)})", section_style))
+        mov_data = [["Data", "Tipo", "Bancale", "Qtà", "Cliente", "Luogo", "Note"]]
+        for m in movements:
+            md = m.get("movement_date", m["created_at"])
+            try:
+                dt = datetime.fromisoformat(md).strftime("%d/%m/%Y")
+            except (ValueError, TypeError):
+                dt = "-"
+            tipo = "Carico" if m["movement_type"] == "carico" else "Scarico"
+            mov_data.append([dt, tipo, m["pallet_type"], str(m["quantity"]), m["client_name"][:18], m.get("location", "")[:12], m.get("notes", "")[:12]])
+
+        mov_table = Table(mov_data, colWidths=[24*mm, 18*mm, 22*mm, 13*mm, 38*mm, 28*mm, 37*mm])
+        mov_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1E293B')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('FONTSIZE', (0, 1), (-1, -1), 7),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CBD5E1')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.HexColor('#F8FAFC'), colors.white]),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ]))
+        elements.append(mov_table)
+    else:
+        elements.append(Paragraph("Nessun movimento registrato per questo mese.", normal_style))
+
+    elements.append(Spacer(1, 10*mm))
+    footer_style = ParagraphStyle('Footer', parent=styles['Normal'], fontSize=8, textColor=colors.HexColor('#94A3B8'), alignment=TA_CENTER)
+    elements.append(Paragraph(f"Generato da Isoc Pallet il {now.strftime('%d/%m/%Y alle %H:%M')}", footer_style))
+
+    doc.build(elements)
+    buffer.seek(0)
+
+    filename = f"isoc_pallet_movimenti_{month_names_it[target_month].lower()}_{target_year}.pdf"
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
 
 # PDF Report
 @api_router.get("/reports/pdf")
